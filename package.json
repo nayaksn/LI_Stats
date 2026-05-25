@@ -1,0 +1,22 @@
+{
+  "name": "linkedin-api-company-engagement-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Voyager-first LinkedIn company post engagement analyzer for linkedin-api.",
+  "scripts": {
+    "analyze": "tsx src/cli.ts",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "^1.44.0",
+    "tsx": "^4.15.7",
+    "typescript": "^5.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

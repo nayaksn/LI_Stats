@@ -3,6 +3,7 @@
 .env
 
 # Dev
+node_modules/
 *.pyc
 .vscode
 /playground.py
@@ -10,6 +11,9 @@
 .cookies
 .pytest_cache
 **__pycache__/
+.linkedin-session/
+debug/
+output/
 
 # PyPI
 dist

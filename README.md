@@ -37,6 +37,124 @@ So specifically, this project aims to provide complete coverage for Voyager.
 $ pip install linkedin-api
 ```
 
+### Company post engagement analyzer
+
+This fork also includes a TypeScript CLI for exporting engagement analytics from
+recent company posts using authenticated Voyager requests.
+
+```bash
+npm install
+npm run analyze -- \
+  --company https://www.linkedin.com/company/tranxfer/posts/ \
+  --maxPosts 20
+```
+
+To fetch 20 posts going backward from a specific date, add `--startDate`:
+
+```bash
+npm run analyze -- \
+  --company https://www.linkedin.com/company/tranxfer/posts/ \
+  --maxPosts 20 \
+  --startDate 2026-05-01
+```
+
+`--startDate` uses `YYYY-MM-DD` and is inclusive through the end of that local
+day. The CLI keeps paging company feed results until it has collected the
+requested number of posts dated on or before that date.
+
+The analyzer writes:
+
+```text
+output/posts.csv
+output/posts.json
+debug/raw/*.json
+debug/normalized/*.json
+```
+
+Each exported post includes:
+
+- `postUrl`
+- `datePosted`
+- `first10Words`
+- `likes`
+- `comments`
+- `reposts`
+
+#### Analyzer setup
+
+Create a `.env` file from `.env.example`:
+
+```bash
+cp .env.example .env
+```
+
+Supported configuration:
+
+```text
+LINKEDIN_EMAIL=
+LINKEDIN_PASSWORD=
+CHROME_PROFILE_PATH=/absolute/path/to/a/reusable/chrome-profile
+MAX_POSTS=20
+```
+
+`LINKEDIN_EMAIL` and `LINKEDIN_PASSWORD` are documented for operator context and
+compatibility with existing project conventions. The TypeScript analyzer does
+not automate credential entry. Prefer a pre-authenticated browser session or an
+explicit `LINKEDIN_COOKIE` value in your environment.
+
+#### LinkedIn session guidance
+
+The analyzer is Voyager-first and requires authenticated LinkedIn cookies. Use
+one of these approaches:
+
+1. Reuse an existing cookie header:
+
+   ```bash
+   LINKEDIN_COOKIE='li_at=...; JSESSIONID="ajax:..."' npm run analyze -- \
+     --company https://www.linkedin.com/company/tranxfer/posts/
+   ```
+
+2. Use Playwright only to reuse a persistent Chrome profile and save cookies:
+
+   ```bash
+   CHROME_PROFILE_PATH=/absolute/path/to/chrome-profile npm run analyze -- \
+     --company https://www.linkedin.com/company/tranxfer/posts/ \
+     --refreshSession
+   ```
+
+   A non-headless Chrome window opens. Sign in manually if LinkedIn asks, then
+   let the page reach an authenticated LinkedIn URL. The CLI saves reusable
+   cookies to `.linkedin-session/cookies.json`.
+
+   The session helper launches Chrome with the Chromium sandbox enabled and
+   removes Playwright's default `--no-sandbox` flag. If LinkedIn still
+   challenges the browser, sign in with your normal Chrome browser and use the
+   `LINKEDIN_COOKIE` approach instead.
+
+3. Run the analyzer normally after cookies have been saved:
+
+   ```bash
+   npm run analyze -- \
+     --company https://www.linkedin.com/company/tranxfer/posts/ \
+     --maxPosts 20
+   ```
+
+#### Troubleshooting analyzer runs
+
+- `No authenticated LinkedIn session found`: set `LINKEDIN_COOKIE` or run once
+  with `CHROME_PROFILE_PATH` and `--refreshSession`.
+- `401`, `403`, or empty output: the session may have expired, the account may
+  not have access to the company feed, or LinkedIn may be challenging the
+  session.
+- `429`: LinkedIn is rate limiting the account/session. Stop and retry later.
+  The CLI already uses low request volume, pacing, and exponential backoff.
+- Missing metrics or text: LinkedIn Voyager schemas change. Inspect
+  `debug/raw/` and `debug/normalized/` to adjust tolerant parser fallbacks.
+
+The analyzer intentionally avoids primary DOM scraping, CSS selectors, Selenium,
+and automated credential login. Playwright support exists only for session reuse
+and refresh.
+
 ### Example usage
 
 ```python
