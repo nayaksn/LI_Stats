@@ -11,9 +11,17 @@ const CSV_HEADERS: Array<keyof NormalizedPost> = [
   "reposts",
 ];
 
-export async function exportPosts(posts: NormalizedPost[], outputDir = "output"): Promise<{ csvPath: string; jsonPath: string }> {
-  const csvPath = join(outputDir, "posts.csv");
-  const jsonPath = join(outputDir, "posts.json");
+export interface ExportOptions {
+  label: string;
+  outputDir?: string;
+  date?: Date;
+}
+
+export async function exportPosts(posts: NormalizedPost[], options: ExportOptions): Promise<{ csvPath: string; jsonPath: string }> {
+  const outputDir = options.outputDir ?? "output";
+  const stem = `${sanitizeFilenamePart(options.label)}_${formatTimestamp(options.date ?? new Date())}`;
+  const csvPath = join(outputDir, `${stem}.csv`);
+  const jsonPath = join(outputDir, `${stem}.json`);
 
   await mkdir(dirname(csvPath), { recursive: true });
   await writeFile(csvPath, toCsv(posts), "utf8");
@@ -36,4 +44,24 @@ function csvCell(value: string | number): string {
     return `"${text.replace(/"/g, '""')}"`;
   }
   return text;
+}
+
+function sanitizeFilenamePart(value: string): string {
+  const normalized = value.trim().toLowerCase().replace(/&/g, "and");
+  const safe = normalized.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return safe || "linkedin_posts";
+}
+
+function formatTimestamp(date: Date): string {
+  const year = String(date.getFullYear());
+  const month = pad(date.getMonth() + 1);
+  const day = pad(date.getDate());
+  const hours = pad(date.getHours());
+  const minutes = pad(date.getMinutes());
+  const seconds = pad(date.getSeconds());
+  return `${year}${month}${day}_${hours}${minutes}${seconds}`;
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
 }

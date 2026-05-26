@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { resolveCompany } from "./company.js";
 import { exportPosts } from "./exporter.js";
 import { logger } from "./logger.js";
-import { normalizePosts } from "./parser.js";
+import { normalizePosts, RawPost } from "./parser.js";
 import { fetchCompanyPosts, fetchProfilePosts } from "./posts.js";
 import { acquireSessionWithPlaywright } from "./playwright.js";
 import { resolveProfile } from "./profile.js";
@@ -17,6 +17,11 @@ interface CliOptions {
   refreshSession: boolean;
   startDateMs?: number;
   startDateInput?: string;
+}
+
+interface FetchResult {
+  posts: RawPost[];
+  exportLabel: string;
 }
 
 async function main(): Promise<void> {
@@ -38,18 +43,18 @@ async function main(): Promise<void> {
   }
 
   const client = new VoyagerClient({ cookieHeader });
-  const rawPosts = options.company
+  const result = options.company
     ? await fetchCompanyPath(client, options)
     : await fetchProfilePath(client, options);
 
   logger.info("fetched posts", {
     event: "posts_fetched",
-    count: rawPosts.length,
+    count: result.posts.length,
     startDate: options.startDateInput,
   });
 
-  const posts = await normalizePosts(rawPosts);
-  const paths = await exportPosts(posts);
+  const posts = await normalizePosts(result.posts);
+  const paths = await exportPosts(posts, { label: result.exportLabel });
 
   logger.info("exports written", {
     event: "exports_written",
@@ -92,7 +97,7 @@ function parseArgs(args: string[]): CliOptions {
   return options;
 }
 
-async function fetchCompanyPath(client: VoyagerClient, options: CliOptions) {
+async function fetchCompanyPath(client: VoyagerClient, options: CliOptions): Promise<FetchResult> {
   if (!options.company) {
     throw new Error("Missing --company");
   }
@@ -100,14 +105,19 @@ async function fetchCompanyPath(client: VoyagerClient, options: CliOptions) {
   const company = await resolveCompany(client, options.company);
   logger.info("resolved company", { event: "company_resolved", ...company });
 
-  return fetchCompanyPosts(client, {
+  const posts = await fetchCompanyPosts(client, {
     universalName: company.universalName,
     maxPosts: options.maxPosts,
     startDateMs: options.startDateMs,
   });
+
+  return {
+    posts,
+    exportLabel: company.name ?? company.universalName,
+  };
 }
 
-async function fetchProfilePath(client: VoyagerClient, options: CliOptions) {
+async function fetchProfilePath(client: VoyagerClient, options: CliOptions): Promise<FetchResult> {
   if (!options.profile) {
     throw new Error("Missing --profile");
   }
@@ -115,11 +125,16 @@ async function fetchProfilePath(client: VoyagerClient, options: CliOptions) {
   const profile = resolveProfile(options.profile);
   logger.info("resolved profile", { event: "profile_resolved", ...profile });
 
-  return fetchProfilePosts(client, {
+  const posts = await fetchProfilePosts(client, {
     publicIdentifier: profile.publicIdentifier,
     maxPosts: options.maxPosts,
     startDateMs: options.startDateMs,
   });
+
+  return {
+    posts,
+    exportLabel: profile.name ?? profile.publicIdentifier,
+  };
 }
 
 function parseStartDate(value: string): number {

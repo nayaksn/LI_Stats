@@ -77,8 +77,8 @@ requested number of posts dated on or before that date.
 The analyzer writes:
 
 ```text
-output/posts.csv
-output/posts.json
+output/<company-or-profile>_<YYYYMMDD_HHMMSS>.csv
+output/<company-or-profile>_<YYYYMMDD_HHMMSS>.json
 debug/raw/*.json
 debug/normalized/*.json
 ```
