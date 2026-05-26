@@ -8,6 +8,19 @@ export interface FetchCompanyPostsOptions {
   startDateMs?: number;
 }
 
+export interface FetchProfilePostsOptions {
+  publicIdentifier: string;
+  maxPosts: number;
+  startDateMs?: number;
+}
+
+interface FetchFeedPostsOptions {
+  ownerType: "company" | "profile";
+  ownerId: string;
+  maxPosts: number;
+  startDateMs?: number;
+}
+
 interface FeedResponse {
   elements?: unknown[];
   data?: {
@@ -23,6 +36,24 @@ interface FeedResponse {
 }
 
 export async function fetchCompanyPosts(client: VoyagerClient, options: FetchCompanyPostsOptions): Promise<RawPost[]> {
+  return fetchFeedPosts(client, {
+    ownerType: "company",
+    ownerId: options.universalName,
+    maxPosts: options.maxPosts,
+    startDateMs: options.startDateMs,
+  });
+}
+
+export async function fetchProfilePosts(client: VoyagerClient, options: FetchProfilePostsOptions): Promise<RawPost[]> {
+  return fetchFeedPosts(client, {
+    ownerType: "profile",
+    ownerId: options.publicIdentifier,
+    maxPosts: options.maxPosts,
+    startDateMs: options.startDateMs,
+  });
+}
+
+async function fetchFeedPosts(client: VoyagerClient, options: FetchFeedPostsOptions): Promise<RawPost[]> {
   const posts: RawPost[] = [];
   const seen = new Set<string>();
   let start = 0;
@@ -30,30 +61,26 @@ export async function fetchCompanyPosts(client: VoyagerClient, options: FetchCom
   const count = Math.min(100, Math.max(10, options.maxPosts));
 
   while (posts.length < options.maxPosts && page < 50) {
-    logger.info("fetching company feed page", {
-      event: "company_posts_fetch",
-      universalName: options.universalName,
+    logger.info("fetching feed page", {
+      event: "feed_posts_fetch",
+      ownerType: options.ownerType,
+      ownerId: options.ownerId,
       start,
       count,
     });
 
     const data = await client.getJson<FeedResponse>("/feed/updates", {
-      params: {
-        companyUniversalName: options.universalName,
-        q: "companyFeedByUniversalName",
-        moduleKey: "member-share",
-        count,
-        start,
-      },
+      params: feedParams(options.ownerType, options.ownerId, count, start),
     });
 
-    await saveDebugJson("raw", `feed-${options.universalName}-${start}`, data);
+    await saveDebugJson("raw", `feed-${options.ownerType}-${options.ownerId}-${start}`, data);
 
     const rawElements = resolveFeedElements(data);
     if (rawElements.length === 0) {
-      logger.warn("company feed page returned no elements", {
+      logger.warn("feed page returned no elements", {
         event: "missing_fields",
-        universalName: options.universalName,
+        ownerType: options.ownerType,
+        ownerId: options.ownerId,
         start,
       });
       break;
@@ -82,15 +109,38 @@ export async function fetchCompanyPosts(client: VoyagerClient, options: FetchCom
   }
 
   if (posts.length < options.maxPosts && page >= 50) {
-    logger.warn("stopped company feed pagination at page cap", {
+    logger.warn("stopped feed pagination at page cap", {
       event: "pagination_limit",
-      universalName: options.universalName,
+      ownerType: options.ownerType,
+      ownerId: options.ownerId,
       collected: posts.length,
       maxPosts: options.maxPosts,
     });
   }
 
   return posts;
+}
+
+function feedParams(ownerType: "company" | "profile", ownerId: string, count: number, start: number): Record<string, string | number> {
+  const common = {
+    moduleKey: "member-share",
+    count,
+    start,
+  };
+
+  if (ownerType === "company") {
+    return {
+      ...common,
+      companyUniversalName: ownerId,
+      q: "companyFeedByUniversalName",
+    };
+  }
+
+  return {
+    ...common,
+    profileId: ownerId,
+    q: "memberShareFeed",
+  };
 }
 
 function isOnOrBeforeStartDate(post: JsonObject, startDateMs: number, id: string): boolean {

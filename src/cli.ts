@@ -5,12 +5,14 @@ import { resolveCompany } from "./company.js";
 import { exportPosts } from "./exporter.js";
 import { logger } from "./logger.js";
 import { normalizePosts } from "./parser.js";
-import { fetchCompanyPosts } from "./posts.js";
+import { fetchCompanyPosts, fetchProfilePosts } from "./posts.js";
 import { acquireSessionWithPlaywright } from "./playwright.js";
+import { resolveProfile } from "./profile.js";
 import { readCookieHeader, VoyagerClient } from "./utils.js";
 
 interface CliOptions {
   company?: string;
+  profile?: string;
   maxPosts: number;
   refreshSession: boolean;
   startDateMs?: number;
@@ -21,8 +23,11 @@ async function main(): Promise<void> {
   loadDotEnv();
   const options = parseArgs(process.argv.slice(2));
 
-  if (!options.company) {
-    throw new Error("Missing required --company https://www.linkedin.com/company/<name>/posts/");
+  if (!options.company && !options.profile) {
+    throw new Error("Missing required --company https://www.linkedin.com/company/<name>/posts/ or --profile https://www.linkedin.com/in/<public-id>/");
+  }
+  if (options.company && options.profile) {
+    throw new Error("Use either --company or --profile, not both");
   }
 
   const cookieHeader = await getCookieHeader(options.refreshSession);
@@ -33,16 +38,12 @@ async function main(): Promise<void> {
   }
 
   const client = new VoyagerClient({ cookieHeader });
-  const company = await resolveCompany(client, options.company);
-  logger.info("resolved company", { event: "company_resolved", ...company });
+  const rawPosts = options.company
+    ? await fetchCompanyPath(client, options)
+    : await fetchProfilePath(client, options);
 
-  const rawPosts = await fetchCompanyPosts(client, {
-    universalName: company.universalName,
-    maxPosts: options.maxPosts,
-    startDateMs: options.startDateMs,
-  });
-  logger.info("fetched company posts", {
-    event: "company_posts_fetched",
+  logger.info("fetched posts", {
+    event: "posts_fetched",
     count: rawPosts.length,
     startDate: options.startDateInput,
   });
@@ -70,6 +71,9 @@ function parseArgs(args: string[]): CliOptions {
     if (arg === "--company") {
       options.company = next;
       index += 1;
+    } else if (arg === "--profile") {
+      options.profile = next;
+      index += 1;
     } else if (arg === "--maxPosts") {
       options.maxPosts = Math.max(1, Number(next ?? options.maxPosts));
       index += 1;
@@ -86,6 +90,36 @@ function parseArgs(args: string[]): CliOptions {
   }
 
   return options;
+}
+
+async function fetchCompanyPath(client: VoyagerClient, options: CliOptions) {
+  if (!options.company) {
+    throw new Error("Missing --company");
+  }
+
+  const company = await resolveCompany(client, options.company);
+  logger.info("resolved company", { event: "company_resolved", ...company });
+
+  return fetchCompanyPosts(client, {
+    universalName: company.universalName,
+    maxPosts: options.maxPosts,
+    startDateMs: options.startDateMs,
+  });
+}
+
+async function fetchProfilePath(client: VoyagerClient, options: CliOptions) {
+  if (!options.profile) {
+    throw new Error("Missing --profile");
+  }
+
+  const profile = resolveProfile(options.profile);
+  logger.info("resolved profile", { event: "profile_resolved", ...profile });
+
+  return fetchProfilePosts(client, {
+    publicIdentifier: profile.publicIdentifier,
+    maxPosts: options.maxPosts,
+    startDateMs: options.startDateMs,
+  });
 }
 
 function parseStartDate(value: string): number {

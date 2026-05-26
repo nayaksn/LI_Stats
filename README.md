@@ -49,6 +49,18 @@ npm run analyze -- \
   --maxPosts 20
 ```
 
+You can analyze a person profile instead of a company:
+
+```bash
+npm run analyze -- \
+  --profile https://www.linkedin.com/in/some-public-profile-id/ \
+  --maxPosts 20
+```
+
+Use either `--company` or `--profile`, not both. Profile analysis uses the same
+Voyager feed path as the existing Python wrapper's member-share feed support,
+and only returns posts visible to the authenticated LinkedIn session.
+
 To fetch 20 posts going backward from a specific date, add `--startDate`:
 
 ```bash
@@ -112,6 +124,13 @@ one of these approaches:
    ```bash
    LINKEDIN_COOKIE='li_at=...; JSESSIONID="ajax:..."' npm run analyze -- \
      --company https://www.linkedin.com/company/tranxfer/posts/
+   ```
+
+   Or for a person profile:
+
+   ```bash
+   LINKEDIN_COOKIE='li_at=...; JSESSIONID="ajax:..."' npm run analyze -- \
+     --profile https://www.linkedin.com/in/some-public-profile-id/
    ```
 
 2. Use Playwright only to reuse a persistent Chrome profile and save cookies:

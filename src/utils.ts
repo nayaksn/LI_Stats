@@ -166,6 +166,17 @@ export function parseCompanyUniversalName(companyUrl: string): string {
   return decodeURIComponent(universalName);
 }
 
+export function parseProfilePublicIdentifier(profileUrl: string): string {
+  const url = new URL(profileUrl);
+  const parts = url.pathname.split("/").filter(Boolean);
+  const profileIndex = parts.indexOf("in");
+  const publicIdentifier = profileIndex >= 0 ? parts[profileIndex + 1] : undefined;
+  if (!publicIdentifier) {
+    throw new Error(`Could not resolve profile public identifier from URL: ${profileUrl}`);
+  }
+  return decodeURIComponent(publicIdentifier);
+}
+
 export function extractCsrfToken(cookieHeader: string): string {
   const jsession = cookieHeader
     .split(";")
